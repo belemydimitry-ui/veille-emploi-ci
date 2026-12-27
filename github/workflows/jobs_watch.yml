@@ -1,0 +1,52 @@
+name: Veille emploi Côte d'Ivoire
+
+on:
+  schedule:
+    # 00h00, 08h00 et 16h00 GMT
+    - cron: "0 0,8,16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: veille-emploi-ci
+  cancel-in-progress: false
+
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout du dépôt
+        uses: actions/checkout@v4
+
+      - name: Installation de Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installation des dépendances
+        run: pip install requests beautifulsoup4
+
+      - name: Recherche et envoi des offres
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          SEND_EMPTY: ${{ vars.SEND_EMPTY }}
+        run: python jobs_watch.py
+
+      - name: Sauvegarde de l'état
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/seen.json state/last_run.json
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Mise à jour de la veille emploi"
+            git push
+          fi
